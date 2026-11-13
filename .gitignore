@@ -1,0 +1,7 @@
+/.venv/
+/__pycache__/
+/.pytest_cache/
+/data/
+/finaldata.zip
+/evaluation/run/
+/evaluation/minilm_faiss/

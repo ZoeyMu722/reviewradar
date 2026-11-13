@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReviewRadar</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.5 "DM Sans", "Segoe UI", sans-serif; color: #172e28; background: #f4f2e9; }
+  body { margin: 0; } main { width: min(880px, calc(100% - 2rem)); margin: 3rem auto; }
+  h1 { font: 700 clamp(2.5rem, 7vw, 4.5rem)/1 Georgia, serif; margin: 0 0 .55rem; letter-spacing: -.05em; }
+  h2, h3 { margin: 0 0 .5rem; } p { margin: .4rem 0; }
+  form, article, #comparison { background: #fffdf7; border: 1px solid #c5cec3; border-radius: 12px; padding: 1.2rem; margin: 1rem 0; }
+  label { display: block; font-weight: 600; } input, select, button { font: inherit; }
+  input, select, button { border: 1px solid #69847a; border-radius: 6px; padding: .45rem; }
+  input[type=text] { box-sizing: border-box; width: 100%; margin-bottom: .8rem; }
+  input[type=range] { width: 100%; accent-color: #27674e; padding: 0; }
+  button { background: #19543f; color: white; padding-inline: 1rem; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: wait; } .weights, .comparison-grid { display: grid; gap: 1rem; grid-template-columns: repeat(3, 1fr); margin: 1rem 0; }
+  .comparison-grid { grid-template-columns: repeat(2, 1fr); }
+  details { border-top: 1px solid #d9ded5; padding: .65rem 0; } summary { cursor: pointer; font-weight: 600; }
+  blockquote { margin: .5rem 0; padding-left: .7rem; border-left: 3px solid #a9baae; overflow-wrap: anywhere; }
+  small { color: #425f53; } @media (max-width: 500px) { .weights, .comparison-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<h1>ReviewRadar</h1>
+<p>Search Philadelphia restaurants using historical Yelp reviews.</p>
+<form id="search">
+  <label for="query">What are you looking for?</label>
+  <input id="query" type="text" maxlength="500" required value="quiet Italian restaurant with excellent food">
+  <label for="cuisine">Cuisine</label>
+  <select id="cuisine"><option>Auto</option><option>Any cuisine</option></select>
+  <div class="weights">
+    <label>Food <output>1</output><input type="range" id="food" min="0" max="5" value="1"></label>
+    <label>Service <output>1</output><input type="range" id="service" min="0" max="5" value="1"></label>
+    <label>Atmosphere <output>1</output><input type="range" id="atmosphere" min="0" max="5" value="1"></label>
+  </div>
+  <button id="submit">Search restaurants</button>
+</form>
+<p id="status" role="status"></p>
+<section id="comparison" aria-label="Restaurant comparison" hidden></section>
+<section id="results" aria-label="Search results"></section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const aspects = ['food', 'service', 'atmosphere'];
+const node = (tag, text) => {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  return element;
+};
+
+fetch('/api/cuisines').then(response => {
+  if (!response.ok) throw Error();
+  return response.json();
+}).then(cuisines => {
+  for (const cuisine of cuisines) byId('cuisine').append(node('option', cuisine));
+}).catch(() => { byId('status').textContent = 'Cuisine choices could not be loaded.'; });
+
+for (const aspect of aspects) {
+  byId(aspect).addEventListener('input', event => {
+    event.target.previousElementSibling.value = event.target.value;
+  });
+}
+
+function evidenceEntry(label, item) {
+  const quote = node('blockquote', label + ' · ' + item.excerpt);
+  quote.append(node('br'), node('small', 'Review ID ' + item.review_id));
+  return quote;
+}
+
+function evidenceFor(restaurant, compact) {
+  const content = node('div');
+  for (const [aspect, properties] of Object.entries(restaurant.evidence)) {
+    for (const property of properties) {
+      const detail = node('details');
+      detail.open = compact;
+      const status = property.status === 'unknown' ? 'Insufficient evidence' : property.status;
+      const preference = property.direction < 0 ? 'avoid ' + property.property : property.property;
+      detail.append(node('summary', aspect + ' · ' + preference + ' · ' + status));
+      for (const [direction, label] of [['support', 'Supports'], ['contradict', 'Contradicts']]) {
+        for (const item of property[direction].slice(0, compact ? 1 : undefined)) {
+          detail.append(evidenceEntry(label, item));
+        }
+      }
+      content.append(detail);
+    }
+  }
+  return content;
+}
+
+function showResults(data) {
+  const results = byId('results');
+  const comparison = byId('comparison');
+  results.replaceChildren();
+  comparison.replaceChildren();
+  comparison.hidden = true;
+  if (!data.weighted.length) return;
+  const weights = data.weighted[0].normalized_weights;
+  if (!Object.keys(weights).length) {
+    results.append(node('p', 'Ranking uses semantic similarity because no recognized preference has a positive weight.'));
+  }
+  for (const [index, restaurant] of data.weighted.entries()) {
+    const card = node('article');
+    card.append(node('h3', (index + 1) + '. ' + restaurant.name), evidenceFor(restaurant, false));
+    results.append(card);
+  }
+  if (data.weighted.length > 1) {
+    const button = node('button', 'Compare top two');
+    const grid = node('div');
+    grid.className = 'comparison-grid';
+    grid.hidden = true;
+    grid.style.display = 'none';
+    button.setAttribute('aria-expanded', 'false');
+    for (const restaurant of data.weighted.slice(0, 2)) {
+      const column = node('div');
+      column.append(node('h3', restaurant.name), evidenceFor(restaurant, true));
+      grid.append(column);
+    }
+    button.addEventListener('click', () => {
+      grid.hidden = !grid.hidden;
+      grid.style.display = grid.hidden ? 'none' : '';
+      button.setAttribute('aria-expanded', String(!grid.hidden));
+    });
+    comparison.append(button, grid);
+    if (data.comparison_token) {
+      const explain = node('button', 'Generate cited explanation');
+      const explanation = node('div');
+      explanation.setAttribute('role', 'status');
+      explain.addEventListener('click', async () => {
+        explain.disabled = true;
+        explanation.textContent = 'Generating an explanation…';
+        try {
+          const response = await fetch('/api/explain', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({token: data.comparison_token})
+          });
+          const claims = await response.json();
+          if (!response.ok) throw Error(claims.error);
+          explanation.replaceChildren();
+          for (const claim of claims) {
+            explanation.append(node('p', claim.claim), evidenceEntry('Cited evidence', claim));
+          }
+        } catch (error) {
+          explanation.textContent = error.message;
+        } finally {
+          explain.disabled = false;
+        }
+      });
+      comparison.append(explain, explanation);
+    }
+    comparison.hidden = false;
+  }
+}
+
+byId('search').addEventListener('submit', async event => {
+  event.preventDefault();
+  byId('submit').disabled = true;
+  byId('status').textContent = 'Searching reviews…';
+  try {
+    const response = await fetch('/api/search', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query: byId('query').value, cuisine: byId('cuisine').value,
+        weights: Object.fromEntries(aspects.map(aspect => [aspect, Number(byId(aspect).value)]))})
+    });
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Search failed.');
+    showResults(data);
+    byId('status').textContent = data.candidates ? data.candidates + ' candidates · ' + (data.cuisine || 'All cuisines') : 'No matching restaurants.';
+  } catch (error) {
+    showResults({weighted: []});
+    byId('status').textContent = error.message;
+  } finally {
+    byId('submit').disabled = false;
+  }
+});
+</script>
+</body>
+</html>
