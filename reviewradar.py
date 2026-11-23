@@ -47,12 +47,17 @@ class Preference:
     direction: int
 
 
+# Limit negation to the phrase immediately before the matched property.
+NEGATION = re.compile(
+    r"\b(?:not|never|no|avoid|without|cannot|[a-z]+n['’]t)\s+"
+    r"(?:(?:too|very|particularly|really|especially|overly|even|a|an)\s+)*$",
+    re.I,
+)
+
+
 def mentions(text, pattern):
     for match in re.finditer(r'\b(?:' + pattern + r')\b', text, re.I):
-        prefix = text[:match.start()]
-        negated = re.search(r"\b(?:not|never|no|avoid|without|wasn't|isn't|weren't)\s+"
-                            r"(?:(?:too|very|particularly|really|especially|overly|a)\s+)?$", prefix, re.I)
-        yield -1 if negated else 1
+        yield -1 if NEGATION.search(text[:match.start()]) else 1
 
 
 def parse_query(query, cuisine=None):
@@ -191,16 +196,18 @@ class SearchEngine:
 
 def score_restaurant(reviews, preferences, weights, cap):
     properties = defaultdict(list)
+    review_statements = [(review['review_id'], statements(review['clean_text']))
+                         for review in reviews] if preferences else []
     for pref in preferences:
         evidence = {'support': [], 'contradict': []}
         counts = Counter()
-        for review in reviews:
+        for review_id, excerpts_for_review in review_statements:
             hits = defaultdict(list)
-            for statement in statements(review['clean_text']):
+            for statement in excerpts_for_review:
                 hits[judge(statement, pref)].append(statement)
             for direction, excerpts in hits.items():
                 if direction in evidence and len(evidence[direction]) < cap:
-                    evidence[direction].append(dict(review_id=review['review_id'], excerpt=excerpts[0]))
+                    evidence[direction].append(dict(review_id=review_id, excerpt=excerpts[0]))
             if not hits['support'] and not hits['contradict']:
                 counts['unknown'] += 1
         pos, neg = len(evidence['support']), len(evidence['contradict'])
