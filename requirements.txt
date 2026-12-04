@@ -1,0 +1,5 @@
+numpy>=1.26,<3
+torch>=2.5,<3
+transformers>=4.48,<6
+faiss-cpu>=1.9,<2
+gradio>=5,<7
