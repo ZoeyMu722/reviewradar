@@ -21,7 +21,15 @@ def evidence_html(restaurants, side_by_side=False):
                         excerpts.append(f"<blockquote>{escape(direction.title())} · {escape(row['excerpt'])}"
                                         f"<br><small>Review ID {escape(row['review_id'])}</small></blockquote>")
                 details.append(f"<details><summary>{summary}</summary>{''.join(excerpts)}</details>")
-        cards.append(f"<article><h3>{position}. {escape(restaurant['name'])}</h3>{''.join(details)}</article>")
+        weights = restaurant['normalized_weights']
+        if weights:
+            breakdown = ', '.join(f'{escape(aspect.title())} {weight:.0%}'
+                                  for aspect, weight in weights.items() if weight > 0)
+            ranking = f"Evidence score {restaurant['score']:.2f} · {breakdown}"
+        else:
+            ranking = 'Ranked by review similarity because no requested aspect has a positive weight.'
+        cards.append(f"<article><h3>{position}. {escape(restaurant['name'])}</h3>"
+                     f"<p>{ranking}</p>{''.join(details)}</article>")
     if not cards:
         return '<p>No matching restaurants.</p>'
     content = ''.join(cards)
