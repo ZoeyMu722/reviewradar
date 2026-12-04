@@ -1,5 +1,7 @@
 # ReviewRadar
 
+[Public project website](https://taloos113.github.io/reviewradar-showcase/) · [Public code and setup guide](https://github.com/taloos113/reviewradar-showcase)
+
 ReviewRadar searches Yelp reviews for Philadelphia restaurants. Adjust the Food, Service, and Atmosphere weights to rerank results, inspect supporting and contradicting review excerpts, and use Qwen to generate a comparison with review citations. The project builds the Philadelphia review subset from the source archive using a fixed random seed.
 
 ## 1. Install dependencies
