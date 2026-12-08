@@ -49,8 +49,8 @@ class Preference:
 
 # Limit negation to the phrase immediately before the matched property.
 NEGATION = re.compile(
-    r"\b(?:not|never|no|avoid|without|cannot|[a-z]+n['’]t)\s+"
-    r"(?:(?:too|very|particularly|really|especially|overly|even|a|an)\s+)*$",
+    r"\b(?:not|never|no|nothing|nor|avoid|without|cannot|hardly|barely|scarcely|[a-z]+n['’]t)\s+"
+    r"(?:(?:too|very|particularly|really|especially|overly|even|that|so|all|super|terribly|a|an)\s+)*$",
     re.I,
 )
 
@@ -123,8 +123,13 @@ class SearchEngine:
         self.backend = backend
         self.local_only = local_only
         self.model = None
-        self.cuisines = sorted({label for row in self.reviews
-                                for label in CUISINES if self.matches_cuisine(row, label)})
+        # Precompute cuisine membership and the review-ID tie-break so each query avoids Python loops.
+        self.cuisine_masks = {label: np.array([self.matches_cuisine(row, label) for row in self.reviews])
+                              for label in CUISINES}
+        self.cuisines = sorted(label for label, mask in self.cuisine_masks.items() if mask.any())
+        review_ids = np.array([row['review_id'] for row in self.reviews])
+        self.id_rank = np.empty(len(review_ids), dtype=np.int64)
+        self.id_rank[np.argsort(review_ids, kind='stable')] = np.arange(len(review_ids))
         digest = hashlib.sha256(model.encode())
         with path.open('rb') as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b''):
@@ -132,9 +137,9 @@ class SearchEngine:
         cache = path.parent / '.reviewradar-cache'
         cache.mkdir(exist_ok=True)
         vectors = cache / f'{digest.hexdigest()}.npy'
-        if vectors.exists():
-            self.vectors = np.load(vectors, allow_pickle=False)
-        else:
+        self.vectors = np.load(vectors, allow_pickle=False) if vectors.exists() else None
+        if self.vectors is None or self.vectors.ndim != 2 or self.vectors.shape[0] != len(self.reviews):
+            # Missing or stale cache (for example, an interrupted run): encode again.
             self.vectors = self.encode([row['clean_text'] for row in self.reviews])
             with tempfile.NamedTemporaryFile(dir=cache, suffix='.npy', delete=False) as output:
                 temporary = Path(output.name)
@@ -183,11 +188,16 @@ class SearchEngine:
             distances, indices = self.index.search(vector, len(self.reviews))
             scores = np.empty(len(self.reviews), dtype=np.float32)
             scores[indices[0]] = distances[0]
+        # Same order as sorting by (-similarity, review_id), computed in NumPy.
+        order = np.lexsort((self.id_rank, -scores))
+        if cuisine:
+            mask = self.cuisine_masks.get(cuisine)
+            if mask is None:
+                mask = np.array([self.matches_cuisine(row, cuisine) for row in self.reviews])
+            order = order[mask[order]]
         by_business = defaultdict(list)
-        for index in sorted(range(len(self.reviews)), key=lambda i: (-scores[i], self.reviews[i]['review_id'])):
+        for index in order:
             row = self.reviews[index]
-            if cuisine and not self.matches_cuisine(row, cuisine):
-                continue
             group = by_business[row['business_id']]
             if len(group) < reviews_per_business:
                 group.append(dict(row, similarity=float(scores[index])))

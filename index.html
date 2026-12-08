@@ -90,6 +90,14 @@ function evidenceFor(restaurant, compact) {
   return content;
 }
 
+function rankingSummary(restaurant) {
+  const parts = Object.entries(restaurant.normalized_weights)
+    .filter(([, weight]) => weight > 0)
+    .map(([aspect, weight]) => aspect + ' ' + Math.round(weight * 100) + '%');
+  return parts.length ? 'Evidence score ' + restaurant.score.toFixed(2) + ' · ' + parts.join(', ')
+                      : 'Ranked by review similarity';
+}
+
 function showResults(data) {
   const results = byId('results');
   const comparison = byId('comparison');
@@ -103,7 +111,8 @@ function showResults(data) {
   }
   for (const [index, restaurant] of data.weighted.entries()) {
     const card = node('article');
-    card.append(node('h3', (index + 1) + '. ' + restaurant.name), evidenceFor(restaurant, false));
+    card.append(node('h3', (index + 1) + '. ' + restaurant.name), node('p', rankingSummary(restaurant)),
+                evidenceFor(restaurant, false));
     results.append(card);
   }
   if (data.weighted.length > 1) {

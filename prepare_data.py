@@ -93,7 +93,7 @@ def build_subset(business_rows, review_rows, output, business_count, review_coun
     # Restrict the sampling frame to restaurants with enough reviews for a useful cap.
     minimum = (review_count + business_count - 1) // business_count
     eligible = [identifier for identifier, row in businesses.items()
-                if int(row['review_count']) >= minimum]
+                if int(float(row.get('review_count') or 0)) >= minimum]
     selected = sorted(eligible, key=lambda identifier: priority(seed, identifier))[:business_count]
     if len(selected) != business_count:
         raise ValueError(f'Only {len(selected)} restaurants meet the review-count threshold')
@@ -127,15 +127,20 @@ def build_subset(business_rows, review_rows, output, business_count, review_coun
     with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='', dir=output.parent,
                                      delete=False) as target:
         temporary = Path(target.name)
-        writer = csv.DictWriter(target, fieldnames=FIELDS)
-        writer.writeheader()
-        for identifier in selected:
-            business = businesses[identifier]
-            for row in sorted(samples[identifier], key=lambda review: review['review_id']):
-                writer.writerow(dict(business_id=identifier, business_name=business['name'],
-                                     city=business['city'], categories=business['categories'],
-                                     review_id=row['review_id'], clean_text=row['text'].strip(),
-                                     review_stars=row['stars'], date=row['date']))
+        try:
+            writer = csv.DictWriter(target, fieldnames=FIELDS)
+            writer.writeheader()
+            for identifier in selected:
+                business = businesses[identifier]
+                for row in sorted(samples[identifier], key=lambda review: review['review_id']):
+                    writer.writerow(dict(business_id=identifier, business_name=business['name'],
+                                         city=business['city'], categories=business['categories'],
+                                         review_id=row['review_id'], clean_text=row['text'].strip(),
+                                         review_stars=row['stars'], date=row['date']))
+        except BaseException:
+            target.close()
+            temporary.unlink(missing_ok=True)
+            raise
     temporary.replace(output)
     categories = Counter(category.strip() for identifier in selected
                          for category in businesses[identifier]['categories'].split(','))
