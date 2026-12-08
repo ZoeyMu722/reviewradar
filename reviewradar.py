@@ -12,6 +12,10 @@ from pathlib import Path
 
 import numpy as np
 
+from evidence_context import (
+    context_allowed,
+    special_polarity
+)
 
 ASPECTS = ('food', 'service', 'atmosphere')
 MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
@@ -90,12 +94,34 @@ def statements(text):
 
 
 def judge(statement, preference):
-    positive, negative = PROPERTIES[preference.aspect][preference.property]
-    directions = set(mentions(statement, positive)) | {-sign for sign in mentions(statement, negative)}
+    # 1. Validate aspect context
+    if not context_allowed(statement, preference):
+        return 'unknown'
+
+    # 2. Handle special contextual expressions
+    polarity = special_polarity(statement, preference)
+
+    if polarity is not None:
+        if polarity == preference.direction:
+            return 'support'
+        return 'contradict'
+
+    # 3. Original keyword and negation logic
+    positive, negative = PROPERTIES[
+        preference.aspect
+    ][preference.property]
+
+    directions = (
+        set(mentions(statement, positive))
+        | {-sign for sign in mentions(statement, negative)}
+    )
+
     if directions == {preference.direction}:
         return 'support'
+
     if directions == {-preference.direction}:
         return 'contradict'
+
     return 'unknown'
 
 
