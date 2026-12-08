@@ -29,7 +29,9 @@ The evidence set contains 88 excerpts sampled across predicted categories. The e
 
 The system ran offline on Windows 11 with Python 3.12.10, FAISS 1.16.0, and Gradio 6.32.0. MiniLM produced normalized vectors for all 9,130 reviews. Gradio search, comparison, and cited explanation endpoints passed a live localhost test.
 
-For “quiet Italian restaurant with excellent food,” La Fuente Pizzateria, DaMò Pasta Lab, and Mari BYO occupied the first three positions under both weight settings. Monsú and Nook Bakery & Coffee Bar ranked fourth and fifth with greater atmosphere weight. Eatalia and Roberto Cafe ranked fourth and fifth with greater food weight. All 38 checked evidence excerpts matched their review text and restaurant IDs.
+For “quiet Italian restaurant with excellent food,” DaMò Pasta Lab and Mari BYO ranked in the top three under both weight settings. With greater atmosphere weight, the top five were La Fuente Pizzateria, DaMò Pasta Lab, Mari BYO, Monsú, and Nook Bakery & Coffee Bar. With greater food weight, they were DaMò Pasta Lab, Mari BYO, Eatalia, Roberto Cafe, and Italian Express. All 36 checked evidence excerpts matched their review text and restaurant IDs.
+
+The rankings above use the current negation rules, which also treat words such as “hardly,” “barely,” and “nothing” as negation and accept phrases such as “not that loud.” Before this change, La Fuente Pizzateria also ranked first under greater food weight, Italian Express did not appear, and 38 excerpts were checked. The measurements in the table below and the results in Section 5 were produced before this change.
 
 | Operational measure | Result |
 | --- | ---: |
