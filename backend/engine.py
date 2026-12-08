@@ -11,13 +11,20 @@ DATA_PATH = (
     ROOT / "data" / "philadelphia_yelp_enriched.csv"
 )
 
+SUPPORTED_METHODS = (
+    "bm25",
+    "tfidf",
+    "semantic",
+    "hybrid"
+)
+
 _engines = {}
 _lock = Lock()
 
 
 def get_engine(method="bm25"):
 
-    if method not in ("bm25", "tfidf"):
+    if method not in SUPPORTED_METHODS:
         raise ValueError(
             f"Unsupported retrieval method: {method}"
         )
@@ -30,7 +37,8 @@ def get_engine(method="bm25"):
 
             _engines[method] = SearchEngine(
                 path=DATA_PATH,
-                retrieval=method
+                retrieval=method,
+                backend="numpy"
             )
 
             print(f"{method} engine ready.")

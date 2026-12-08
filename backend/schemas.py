@@ -30,7 +30,9 @@ class SearchRequest(BaseModel):
 
     retrieval: Literal[
         "bm25",
-        "tfidf"
+        "tfidf",
+        "semantic",
+        "hybrid"
     ] = "bm25"
 
     weights: PreferenceWeights = Field(

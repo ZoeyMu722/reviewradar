@@ -30,15 +30,23 @@ def metadata():
         "cuisines": engine.cuisines,
 
         "retrieval_methods": [
-            {
-                "id": "bm25",
-                "name": "BM25"
-            },
-            {
-                "id": "tfidf",
-                "name": "TF-IDF + Cosine"
-            }
-        ]
+    {
+        "id": "bm25",
+        "name": "BM25"
+    },
+    {
+        "id": "tfidf",
+        "name": "TF-IDF + Cosine"
+    },
+    {
+        "id": "semantic",
+        "name": "MiniLM Semantic Search"
+    },
+    {
+        "id": "hybrid",
+        "name": "BM25 + MiniLM (RRF)"
+    }
+]
     }
 
 

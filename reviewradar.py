@@ -18,6 +18,8 @@ from evidence_context import (
     remove_external_noise_context,
 )
 
+from hybrid_retrieval import reciprocal_rank_fusion
+
 ASPECTS = ('food', 'service', 'atmosphere')
 MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
 DEFAULT_DATA = Path('data/philadelphia_yelp_enriched.csv')
@@ -184,8 +186,9 @@ class SearchEngine:
             if self.matches_cuisine(row, label)
         })
 
-        # Traditional lexical retrieval
-        if retrieval in ('bm25', 'tfidf'):
+        # Lexical retrieval
+        if retrieval in ('bm25', 'tfidf', 'hybrid'):
+
             from lexical_retrieval import LexicalRetriever
 
             documents = [
@@ -193,17 +196,26 @@ class SearchEngine:
                 for row in self.reviews
             ]
 
-            self.lexical = LexicalRetriever(
-                documents,
-                method=retrieval
+            lexical_method = (
+                'bm25'
+                if retrieval == 'hybrid'
+                else retrieval
             )
 
-            return
+            self.lexical = LexicalRetriever(
+                documents,
+                method=lexical_method
+            )
 
-        if retrieval != 'semantic':
+            if retrieval != 'hybrid':
+                return
+
+        if retrieval not in ('semantic', 'hybrid'):
             raise ValueError(
                 f'Unsupported retrieval: {retrieval}'
             )
+
+        # Existing semantic retrieval
 
         # Existing semantic retrieval
         digest = hashlib.sha256(
@@ -288,6 +300,76 @@ class SearchEngine:
         return np.ascontiguousarray(np.vstack(batches), dtype=np.float32)
 
 
+
+    def semantic_scores(self, query):
+        """Return one semantic score per review."""
+
+        vector = self.encode([query])
+
+        if self.index is None:
+            return self.vectors @ vector[0]
+
+        distances, indices = self.index.search(
+            vector,
+            len(self.reviews)
+        )
+
+        scores = np.empty(
+            len(self.reviews),
+            dtype=np.float32
+        )
+
+        scores[indices[0]] = distances[0]
+
+        return scores
+
+    def ranked_indices(self, scores, indices):
+        """Sort review indices deterministically."""
+
+        return sorted(
+            indices,
+            key=lambda i: (
+                -scores[i],
+                self.reviews[i]['review_id']
+            )
+        )
+
+    def hybrid_scores(self, query, eligible_indices):
+        """Fuse BM25 and MiniLM review rankings."""
+
+        bm25_scores = self.lexical.score(query)
+        semantic_scores = self.semantic_scores(query)
+
+        bm25_ranking = self.ranked_indices(
+            bm25_scores,
+            eligible_indices
+        )
+
+        semantic_ranking = self.ranked_indices(
+            semantic_scores,
+            eligible_indices
+        )
+
+        fused = reciprocal_rank_fusion(
+            [
+                bm25_ranking,
+                semantic_ranking
+            ],
+            k=60,
+            weights=[0.5, 0.5]
+        )
+
+        scores = np.zeros(
+            len(self.reviews),
+            dtype=np.float64
+        )
+
+        for index, score in fused:
+            scores[index] = score
+
+        return scores
+
+
     def retrieve(
         self,
         query,
@@ -299,52 +381,58 @@ class SearchEngine:
             cuisine
         )
 
-        # 1. Calculate document relevance
+        # 1. Identify cuisine-eligible reviews
+        eligible_indices = [
+            i
+            for i, row in enumerate(self.reviews)
+            if not cuisine
+            or self.matches_cuisine(row, cuisine)
+        ]
+
+        if not eligible_indices:
+            return cuisine, preferences, {}
+
+        # 2. Calculate document relevance
         if self.retrieval in ('bm25', 'tfidf'):
+
             scores = self.lexical.score(query)
 
-        else:
-            vector = self.encode([query])
+        elif self.retrieval == 'semantic':
 
-            if self.index is None:
-                scores = self.vectors @ vector[0]
+            scores = self.semantic_scores(query)
 
-            else:
-                distances, indices = self.index.search(
-                    vector,
-                    len(self.reviews)
-                )
+        elif self.retrieval == 'hybrid':
 
-                scores = np.empty(
-                    len(self.reviews),
-                    dtype=np.float32
-                )
-
-                scores[indices[0]] = distances[0]
-
-        # 2. Sort documents by relevance
-        ranked_indices = sorted(
-            range(len(self.reviews)),
-            key=lambda i: (
-                -scores[i],
-                self.reviews[i]['review_id']
+            scores = self.hybrid_scores(
+                query,
+                eligible_indices
             )
+
+        else:
+
+            raise ValueError(
+                f'Unsupported retrieval: {self.retrieval}'
+            )
+
+        # 3. Sort eligible reviews
+        ranked_indices = self.ranked_indices(
+            scores,
+            eligible_indices
         )
 
-        # 3. Filter and aggregate by restaurant
+        # 4. Aggregate reviews by restaurant
         by_business = defaultdict(list)
 
         for index in ranked_indices:
+
             row = self.reviews[index]
 
-            if cuisine and not self.matches_cuisine(
-                row, cuisine
-            ):
-                continue
-
-            group = by_business[row['business_id']]
+            group = by_business[
+                row['business_id']
+            ]
 
             if len(group) < reviews_per_business:
+
                 group.append(
                     dict(
                         row,
@@ -353,6 +441,7 @@ class SearchEngine:
                 )
 
         return cuisine, preferences, dict(by_business)
+
 
 
 
@@ -435,7 +524,7 @@ def search_options(parser):
 
     parser.add_argument(
         '--retrieval',
-        choices=('bm25', 'tfidf', 'semantic'),
+        choices=('bm25', 'tfidf', 'semantic', 'hybrid'),
         default='semantic'
     )
 
