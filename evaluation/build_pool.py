@@ -68,7 +68,8 @@ def build_pool(
 
         engine = SearchEngine(
             data_path,
-            retrieval=method
+            retrieval=method,
+            backend="numpy"
         )
 
         build_seconds = time.perf_counter() - start

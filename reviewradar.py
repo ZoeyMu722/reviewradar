@@ -14,7 +14,8 @@ import numpy as np
 
 from evidence_context import (
     context_allowed,
-    special_polarity
+    special_polarity,
+    remove_external_noise_context,
 )
 
 ASPECTS = ('food', 'service', 'atmosphere')
@@ -93,12 +94,20 @@ def statements(text):
                                                 flags=re.I) if match.strip()]
 
 
+
 def judge(statement, preference):
+
     # 1. Validate aspect context
     if not context_allowed(statement, preference):
         return 'unknown'
 
-    # 2. Handle special contextual expressions
+    # 2. Remove unrelated external descriptions
+    statement = remove_external_noise_context(
+        statement,
+        preference
+    )
+
+    # 3. Handle special contextual expressions
     polarity = special_polarity(statement, preference)
 
     if polarity is not None:
@@ -106,7 +115,7 @@ def judge(statement, preference):
             return 'support'
         return 'contradict'
 
-    # 3. Original keyword and negation logic
+    # 4. Original keyword and negation logic
     positive, negative = PROPERTIES[
         preference.aspect
     ][preference.property]
@@ -123,6 +132,7 @@ def judge(statement, preference):
         return 'contradict'
 
     return 'unknown'
+
 
 
 def load_reviews(path):
