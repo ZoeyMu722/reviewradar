@@ -28,9 +28,10 @@ def serve(engine, port, generator=None):
             self.send_body(status, json.dumps(payload).encode(), 'application/json; charset=utf-8')
 
         def do_GET(self):
-            if self.path == '/':
+            path = self.path.split('?', 1)[0]
+            if path in ('/', '/index.html'):
                 self.send_body(200, PAGE.read_bytes(), 'text/html; charset=utf-8')
-            elif self.path == '/api/cuisines':
+            elif path == '/api/cuisines':
                 self.send_json(200, engine.cuisines)
             else:
                 self.send_error(404)
@@ -47,6 +48,8 @@ def serve(engine, port, generator=None):
                 if not isinstance(data, dict):
                     raise ValueError('Invalid request body.')
                 if self.path == '/api/explain':
+                    if generator is None:
+                        raise ValueError('Start the server with --rag-model to generate explanations.')
                     token = data.get('token')
                     if not isinstance(token, str) or token not in comparisons:
                         raise ValueError('Run the search again before generating an explanation.')
@@ -72,6 +75,9 @@ def serve(engine, port, generator=None):
                 self.send_json(200, result)
             except (ValueError, TypeError, OverflowError) as error:
                 self.send_json(400, {'error': str(error)})
+            except OSError:
+                logging.exception('Model loading failed')
+                self.send_json(503, {'error': 'The explanation model could not be loaded. Download it or drop --local-only.'})
             except Exception:
                 logging.exception('Search failed')
                 self.send_json(500, {'error': 'Search failed. Check the server log.'})

@@ -63,11 +63,12 @@ def score(runs, judgments):
     labels = {}
     for row in judgments:
         key = (row['query_id'], row['business_id'])
-        if key in labels or row['relevance'] not in {'0', '1', '2'}:
+        relevance = row['relevance'].strip()
+        if key in labels or relevance not in {'0', '1', '2'}:
             raise ValueError(f'Expected a unique relevance label of 0, 1 or 2 for {key}.')
         if row['insufficient_evidence'].strip().lower() not in {'yes', 'no'}:
             raise ValueError(f'Expected yes or no for insufficient evidence for {key}.')
-        labels[key] = int(row['relevance'])
+        labels[key] = int(relevance)
     summary = []
     for run in runs:
         identifier = run['query_id']
@@ -105,7 +106,7 @@ def diagnostics(runs, judgments):
             times = [run[key] for run in warm_runs]
             latency[key] = dict(median=median(times), p95=quantiles(times, n=20, method='inclusive')[-1])
     return dict(test_queries=len(runs), pooled_judgments=len(judgments),
-                completed_judgments=sum(row['relevance'] in {'0', '1', '2'}
+                completed_judgments=sum(row['relevance'].strip() in {'0', '1', '2'}
                                         and row['insufficient_evidence'].strip().lower() in {'yes', 'no'}
                                         for row in judgments),
                 different_top5_order=sum(run['baseline'] != run['weighted'] for run in runs),
@@ -158,7 +159,9 @@ def evidence_score(rows):
         if label not in EVIDENCE_LABELS:
             raise ValueError(f"Missing or invalid evidence label for {row['query_id']} / {row['review_id']}.")
         _, preferences = parse_query(row['query'])
-        pref = next(p for p in preferences if p.aspect == row['aspect'] and p.property == row['property'])
+        pref = next((p for p in preferences if p.aspect == row['aspect'] and p.property == row['property']), None)
+        if pref is None:
+            raise ValueError(f"Query {row['query_id']} no longer parses to {row['aspect']} / {row['property']}.")
         counts[label, judge(row['excerpt'], pref)] += 1
     f1 = {}
     for label in EVIDENCE_LABELS:

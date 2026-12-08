@@ -5,3 +5,20 @@
 /finaldata.zip
 /evaluation/run/
 /evaluation/minilm_faiss/
+
+# Local environment
+.venv/
+__pycache__/
+*.pyc
+
+# Yelp data stays local (see the source terms of use)
+finaldata.zip
+data/raw/
+data/*.csv
+data/.reviewradar-cache/
+
+# Evaluation outputs that contain review text or labels
+evaluation/run*/
+evaluation/*claims*.csv
+evaluation/*claims*.json
+evaluation/evidence*.csv
