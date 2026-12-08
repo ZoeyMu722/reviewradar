@@ -63,7 +63,7 @@ These are exploratory results under a single set of labels. Inter-reviewer agree
 
 ## 6. Limitations
 
-The ranking comparison depends on the pooled candidates and the evidence available among the retrieved reviews. The eight-review cap may omit useful opinions. The excerpt sample is stratified by predicted class, so its class mix differs from the full collection. Historical reviews may describe conditions that have changed. An excerpt can be correctly attributed to a restaurant and still provide insufficient support for a generated claim.
+The ranking comparison depends on the pooled candidates and the evidence available among the retrieved reviews. The eight-review cap may omit useful opinions. The excerpt sample is stratified by predicted class, so its class mix differs from the full collection. Historical reviews may describe conditions that have changed. The sampling frame does not exclude closed businesses: 183 of the 466 sampled restaurants (39%) are marked closed in the source metadata, so results can include restaurants that no longer operate. The Restaurants category is also broad and includes businesses such as bars and coffee shops that Yelp lists under it. An excerpt can be correctly attributed to a restaurant and still provide insufficient support for a generated claim.
 
 ## Reproduction
 
