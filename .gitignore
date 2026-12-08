@@ -5,3 +5,18 @@
 /finaldata.zip
 /evaluation/run/
 /evaluation/minilm_faiss/
+
+
+# IDE and macOS
+.idea/
+.DS_Store
+
+# Temporary backups
+*.bak
+
+# Python
+*.pyc
+__pycache__/
+
+# Environment variables
+.env

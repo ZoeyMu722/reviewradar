@@ -15,7 +15,7 @@ import numpy as np
 
 ASPECTS = ('food', 'service', 'atmosphere')
 MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
-DEFAULT_DATA = Path('data/philadelphia_yelp.csv')
+DEFAULT_DATA = Path('data/philadelphia_yelp_enriched.csv')
 CUISINES = ('Italian', 'Chinese', 'Japanese', 'Mexican', 'Indian', 'Thai', 'Korean',
             'Vietnamese', 'French', 'Greek', 'Mediterranean', 'American', 'Ethiopian',
             'Middle Eastern', 'Pizza', 'Seafood', 'Vegan', 'Vegetarian', 'Sushi Bars')
@@ -80,6 +80,9 @@ def parse_query(query, cuisine=None):
                 preferences.append(Preference(aspect, name, direction))
     return cuisine, preferences
 
+def review_text(review):
+    """Prefer original review text when available."""
+    return review.get('raw_text') or review['clean_text']
 
 def statements(text):
     return [match.strip() for match in re.split(r'(?<=[.!?])\s+|\s*;\s*|\n+|\s+but\s+', text,
@@ -115,36 +118,110 @@ def load_reviews(path):
     return reviews
 
 
+
 class SearchEngine:
-    def __init__(self, path, model=MODEL, backend='faiss', local_only=False):
+    def __init__(
+        self,
+        path,
+        model=MODEL,
+        backend='faiss',
+        local_only=False,
+        retrieval='semantic'
+    ):
         path = Path(path)
+
         self.reviews = load_reviews(path)
         self.model_name = model
         self.backend = backend
         self.local_only = local_only
+        self.retrieval = retrieval
+
         self.model = None
-        self.cuisines = sorted({label for row in self.reviews
-                                for label in CUISINES if self.matches_cuisine(row, label)})
-        digest = hashlib.sha256(model.encode())
+        self.index = None
+        self.vectors = None
+        self.lexical = None
+
+        self.cuisines = sorted({
+            label
+            for row in self.reviews
+            for label in CUISINES
+            if self.matches_cuisine(row, label)
+        })
+
+        # Traditional lexical retrieval
+        if retrieval in ('bm25', 'tfidf'):
+            from lexical_retrieval import LexicalRetriever
+
+            documents = [
+                row['clean_text']
+                for row in self.reviews
+            ]
+
+            self.lexical = LexicalRetriever(
+                documents,
+                method=retrieval
+            )
+
+            return
+
+        if retrieval != 'semantic':
+            raise ValueError(
+                f'Unsupported retrieval: {retrieval}'
+            )
+
+        # Existing semantic retrieval
+        digest = hashlib.sha256(
+            f"{model}|raw-text-v1".encode()
+        )
+
         with path.open('rb') as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b''):
+            for block in iter(
+                lambda: stream.read(1024 * 1024),
+                b''
+            ):
                 digest.update(block)
+
         cache = path.parent / '.reviewradar-cache'
         cache.mkdir(exist_ok=True)
+
         vectors = cache / f'{digest.hexdigest()}.npy'
+
         if vectors.exists():
-            self.vectors = np.load(vectors, allow_pickle=False)
+            self.vectors = np.load(
+                vectors,
+                allow_pickle=False
+            )
+
         else:
-            self.vectors = self.encode([row['clean_text'] for row in self.reviews])
-            with tempfile.NamedTemporaryFile(dir=cache, suffix='.npy', delete=False) as output:
+            self.vectors = self.encode([
+                review_text(row)
+                for row in self.reviews
+            ])
+
+            with tempfile.NamedTemporaryFile(
+                dir=cache,
+                suffix='.npy',
+                delete=False
+            ) as output:
                 temporary = Path(output.name)
-                np.save(output, self.vectors, allow_pickle=False)
+
+                np.save(
+                    output,
+                    self.vectors,
+                    allow_pickle=False
+                )
+
             temporary.replace(vectors)
-        self.index = None
+
         if backend == 'faiss':
             import faiss
-            self.index = faiss.IndexFlatIP(self.vectors.shape[1])
+
+            self.index = faiss.IndexFlatIP(
+                self.vectors.shape[1]
+            )
+
             self.index.add(self.vectors)
+
 
     @staticmethod
     def matches_cuisine(row, cuisine):
@@ -174,30 +251,81 @@ class SearchEngine:
                 batches.append(torch.nn.functional.normalize(pooled, dim=1).cpu().numpy())
         return np.ascontiguousarray(np.vstack(batches), dtype=np.float32)
 
-    def retrieve(self, query, cuisine=None, reviews_per_business=8):
-        cuisine, preferences = parse_query(query, cuisine)
-        vector = self.encode([query])
-        if self.index is None:
-            scores = self.vectors @ vector[0]
+
+    def retrieve(
+        self,
+        query,
+        cuisine=None,
+        reviews_per_business=8
+    ):
+        cuisine, preferences = parse_query(
+            query,
+            cuisine
+        )
+
+        # 1. Calculate document relevance
+        if self.retrieval in ('bm25', 'tfidf'):
+            scores = self.lexical.score(query)
+
         else:
-            distances, indices = self.index.search(vector, len(self.reviews))
-            scores = np.empty(len(self.reviews), dtype=np.float32)
-            scores[indices[0]] = distances[0]
+            vector = self.encode([query])
+
+            if self.index is None:
+                scores = self.vectors @ vector[0]
+
+            else:
+                distances, indices = self.index.search(
+                    vector,
+                    len(self.reviews)
+                )
+
+                scores = np.empty(
+                    len(self.reviews),
+                    dtype=np.float32
+                )
+
+                scores[indices[0]] = distances[0]
+
+        # 2. Sort documents by relevance
+        ranked_indices = sorted(
+            range(len(self.reviews)),
+            key=lambda i: (
+                -scores[i],
+                self.reviews[i]['review_id']
+            )
+        )
+
+        # 3. Filter and aggregate by restaurant
         by_business = defaultdict(list)
-        for index in sorted(range(len(self.reviews)), key=lambda i: (-scores[i], self.reviews[i]['review_id'])):
+
+        for index in ranked_indices:
             row = self.reviews[index]
-            if cuisine and not self.matches_cuisine(row, cuisine):
+
+            if cuisine and not self.matches_cuisine(
+                row, cuisine
+            ):
                 continue
+
             group = by_business[row['business_id']]
+
             if len(group) < reviews_per_business:
-                group.append(dict(row, similarity=float(scores[index])))
+                group.append(
+                    dict(
+                        row,
+                        similarity=float(scores[index])
+                    )
+                )
+
         return cuisine, preferences, dict(by_business)
+
 
 
 def score_restaurant(reviews, preferences, weights, cap):
     properties = defaultdict(list)
-    review_statements = [(review['review_id'], statements(review['clean_text']))
-                         for review in reviews] if preferences else []
+    review_statements = [
+        (review['review_id'], statements(review_text(review)))
+        for review in reviews
+    ] if preferences else []
     for pref in preferences:
         evidence = {'support': [], 'contradict': []}
         counts = Counter()
@@ -252,10 +380,33 @@ def search(engine, query, cuisine=None, weights=None):
 
 
 def search_options(parser):
-    parser.add_argument('--data', type=Path, default=DEFAULT_DATA)
-    parser.add_argument('--model', default=MODEL)
-    parser.add_argument('--backend', choices=('faiss', 'numpy'), default='faiss')
-    parser.add_argument('--local-only', action='store_true')
+    parser.add_argument(
+        '--data',
+        type=Path,
+        default=DEFAULT_DATA
+    )
+
+    parser.add_argument(
+        '--model',
+        default=MODEL
+    )
+
+    parser.add_argument(
+        '--backend',
+        choices=('faiss', 'numpy'),
+        default='faiss'
+    )
+
+    parser.add_argument(
+        '--retrieval',
+        choices=('bm25', 'tfidf', 'semantic'),
+        default='semantic'
+    )
+
+    parser.add_argument(
+        '--local-only',
+        action='store_true'
+    )
 
 
 if __name__ == '__main__':
@@ -275,6 +426,12 @@ if __name__ == '__main__':
     else:
         if not args.query:
             parser.error('supply a query or --audit')
-        engine = SearchEngine(args.data, args.model, args.backend, args.local_only)
+        engine = SearchEngine(
+            path=args.data,
+            model=args.model,
+            backend=args.backend,
+            local_only=args.local_only,
+            retrieval=args.retrieval
+        )
         weights = {aspect: getattr(args, aspect) for aspect in ASPECTS}
         print(json.dumps(search(engine, args.query, args.cuisine, weights), indent=2))
