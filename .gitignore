@@ -1,22 +1,54 @@
+# ==============================
+# Python virtual environments
+# ==============================
 /.venv/
-/__pycache__/
-/.pytest_cache/
+/.venv-semantic/
+
+# ==============================
+# Python cache and testing
+# ==============================
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ==============================
+# Dataset and model cache
+# ==============================
 /data/
 /finaldata.zip
+.reviewradar-cache/
+
+# ==============================
+# Evaluation generated outputs
+# ==============================
 /evaluation/run/
 /evaluation/minilm_faiss/
 
-
+# ==============================
 # IDE and macOS
+# ==============================
 .idea/
 .DS_Store
 
-# Temporary backups
+# ==============================
+# Temporary files
+# ==============================
 *.bak
+*.log
 
-# Python
-*.pyc
-__pycache__/
-
+# ==============================
 # Environment variables
+# ==============================
 .env
+.env.*
+!.env.example
+
+# ==============================
+# Frontend generated files
+# ==============================
+/frontend/node_modules/
+/frontend/dist/
+/frontend/dist-ssr/
