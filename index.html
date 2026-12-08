@@ -149,7 +149,9 @@ function showResults(data) {
           if (!response.ok) throw Error(claims.error);
           explanation.replaceChildren();
           for (const claim of claims) {
-            explanation.append(node('p', claim.claim), evidenceEntry('Cited evidence', claim));
+            const line = node('p');
+            line.append(node('strong', claim.restaurant), ': ' + claim.claim);
+            explanation.append(line, evidenceEntry('Cited evidence', claim));
           }
         } catch (error) {
           explanation.textContent = error.message;
