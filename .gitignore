@@ -53,3 +53,6 @@ htmlcov/
 /frontend/dist/
 /frontend/dist-ssr/
 /.deploy.lock
+
+# Local nested repository
+/reviewradar/

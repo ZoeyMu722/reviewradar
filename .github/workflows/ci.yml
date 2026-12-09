@@ -39,11 +39,7 @@ jobs:
 
       - name: Run unit tests
         run: |
-          python -m pytest \
-            test_evidence.py \
-            test_evidence_context.py \
-            test_hybrid_retrieval.py \
-            test_metrics.py -v
+          python -m pytest tests/ -v
 
   frontend:
     name: Frontend Lint and Build

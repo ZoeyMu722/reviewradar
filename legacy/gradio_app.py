@@ -2,7 +2,7 @@
 import argparse
 from html import escape
 
-from explanations import ComparisonGenerator
+from legacy.explanations import ComparisonGenerator
 from reviewradar import ASPECTS, SearchEngine, search, search_options
 
 

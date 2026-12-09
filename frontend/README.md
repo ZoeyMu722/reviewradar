@@ -1,16 +1,19 @@
-# React + Vite
+# ReviewRadar frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React and Vite interface for preference-aware restaurant search, review evidence and AI comparison. See the [main README](../README.md) for dataset and backend setup.
 
-Currently, two official plugins are available:
+Use Node.js 22 (tested with 22.23.3). From this directory:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm ci
+npm run lint
+npm run dev
+```
 
-## React Compiler
+Open the URL printed by Vite (normally http://localhost:5173). Start the FastAPI backend separately; inspect `vite.config.js` for the development API proxy target. API calls use `/api`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm run build
+```
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The Docker deployment builds the frontend and serves it through Nginx, which proxies API requests to FastAPI. See `Dockerfile` and `nginx.conf`.
