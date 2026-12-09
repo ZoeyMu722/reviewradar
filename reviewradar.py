@@ -9,7 +9,7 @@ import tempfile
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
-
+import os
 import numpy as np
 
 from evidence_context import (
@@ -229,8 +229,14 @@ class SearchEngine:
             ):
                 digest.update(block)
 
-        cache = path.parent / '.reviewradar-cache'
-        cache.mkdir(exist_ok=True)
+        cache = Path(
+            os.getenv(
+                "EMBEDDING_CACHE_DIR",
+                str(path.parent / ".reviewradar-cache")
+            )
+        )
+
+        cache.mkdir(parents=True, exist_ok=True)
 
         vectors = cache / f'{digest.hexdigest()}.npy'
 

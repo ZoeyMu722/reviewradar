@@ -16,3 +16,14 @@ export async function searchRestaurants(payload) {
 }
 
 export default api
+export async function compareRestaurants(payload) {
+  const response = await api.post(
+    "/compare",
+    payload,
+    {
+      timeout: 180000,
+    }
+  );
+
+  return response.data;
+}

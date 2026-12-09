@@ -6,15 +6,20 @@ import {
   Search,
   AlertCircle,
   Database,
+  Sparkles,
+  LoaderCircle,
 } from 'lucide-react'
 
 import SearchForm from '../components/SearchForm'
 import RestaurantCard from '../components/RestaurantCard'
+import ComparisonPanel from '../components/ComparisonPanel'
 
 import {
   getMetadata,
   searchRestaurants,
+  compareRestaurants,
 } from '../services/api'
+
 
 const DEFAULT_WEIGHTS = {
   food: 5,
@@ -42,6 +47,11 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(false)
 
   const [error, setError] = useState('')
+  const [comparison, setComparison] = useState(null)
+
+  const [comparing, setComparing] = useState(false)
+
+  const [compareError, setCompareError] = useState('')
 
 
   useEffect(() => {
@@ -80,11 +90,13 @@ export default function SearchPage() {
 
   async function handleSearch() {
 
-    if (!query.trim() || loading) return
+    if (!query.trim() || loading || comparing) return
 
     setLoading(true)
     setError('')
     setResult(null)
+    setComparison(null)
+    setCompareError('')
 
     try {
 
@@ -120,6 +132,41 @@ export default function SearchPage() {
     }
   }
 
+  async function handleCompare() {
+  if (!result || comparing || loading) return
+
+  if ((result.weighted ?? []).length < 2) return
+
+  setComparing(true)
+  setCompareError('')
+  setComparison(null)
+
+  try {
+    const data = await compareRestaurants({
+      query: result.query,
+
+      cuisine: result.cuisine ?? 'Any cuisine',
+
+      retrieval: result.retrieval ?? 'bm25',
+
+      weights: result.weights,
+    })
+
+    setComparison(data)
+
+  } catch (err) {
+    const detail = err.response?.data?.detail
+
+    setCompareError(
+      typeof detail === 'string'
+        ? detail
+        : 'Unable to generate comparison. Please try again.'
+    )
+
+  } finally {
+    setComparing(false)
+  }
+}
 
   const restaurants = result?.weighted ?? []
 
@@ -185,7 +232,7 @@ export default function SearchPage() {
             cuisines={metadata?.cuisines ?? []}
             weights={weights}
             setWeights={setWeights}
-            loading={loading}
+            loading={loading || comparing}
             onSearch={handleSearch}
           />
 
@@ -371,6 +418,83 @@ export default function SearchPage() {
                 </p>
 
               </div>
+            )}
+
+
+            {restaurants.length >= 2 && (
+              <div className="flex flex-wrap
+                items-center justify-between gap-3">
+
+                <p className="text-sm text-stone-500">
+                  Compare the top two matches using review evidence.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleCompare}
+                  disabled={comparing || loading}
+                  className="inline-flex items-center gap-2
+                    rounded-xl bg-[#285c49] px-4 py-3
+                    text-sm font-medium text-white
+                    hover:bg-[#204d43]
+                    disabled:opacity-50
+                    disabled:cursor-not-allowed
+                    transition-colors"
+                >
+
+                  {comparing ? (
+                    <LoaderCircle
+                      size={17}
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <Sparkles size={17} />
+                  )}
+
+                  {comparing
+                    ? 'Generating comparison...'
+                    : 'AI Compare Top 2'}
+
+                </button>
+
+              </div>
+            )}
+
+            {comparing && (
+              <div className="rounded-xl border
+                border-stone-200 bg-white p-5">
+
+                <p className="text-sm font-medium
+                  text-[#285c49]">
+                  Analyzing review evidence with Qwen...
+                </p>
+
+                <p className="text-xs text-stone-500 mt-2">
+                  This may take a minute, especially on the first request.
+                </p>
+
+                <div className="animate-pulse space-y-3 mt-4">
+                  <div className="h-4 w-3/4
+                    rounded bg-stone-200" />
+                  <div className="h-4 w-1/2
+                    rounded bg-stone-200" />
+                  <div className="h-4 w-2/3
+                    rounded bg-stone-200" />
+                </div>
+
+              </div>
+            )}
+
+            {compareError && (
+              <div className="rounded-xl border
+                border-red-200 bg-red-50 p-4
+                text-sm text-red-700">
+                {compareError}
+              </div>
+            )}
+
+            {comparison && (
+              <ComparisonPanel comparison={comparison} />
             )}
 
 

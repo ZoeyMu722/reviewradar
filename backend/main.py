@@ -2,6 +2,7 @@
 from fastapi import FastAPI
 
 from backend.routers.search import router as search_router
+from backend.routers.compare import router as compare_router
 
 
 app = FastAPI(
@@ -12,7 +13,7 @@ app = FastAPI(
 
 
 app.include_router(search_router)
-
+app.include_router(compare_router)
 
 @app.get("/api/health")
 def health():
