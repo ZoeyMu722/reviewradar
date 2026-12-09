@@ -153,7 +153,7 @@ def build_subset(business_rows, review_rows, output, business_count, review_coun
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input-dir', type=Path, default=Path('data/raw'))
-    parser.add_argument('--output', type=Path, default=Path('data/philadelphia_yelp.csv'))
+    parser.add_argument('--output', type=Path, default=Path('data/processed/alternative_sample.csv'))
     parser.add_argument('--businesses', type=int, default=466)
     parser.add_argument('--reviews', type=int, default=9130)
     parser.add_argument('--seed', type=int, default=547)

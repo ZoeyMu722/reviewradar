@@ -7,11 +7,13 @@ from zipfile import ZipFile
 import pandas as pd
 
 
-SOURCE = Path.home() / "Downloads" / "finaldata.zip"
+BASE_DIR = Path(__file__).resolve().parents[2]
 
-DATASET = Path("data/philadelphia_yelp.csv")
+SOURCE = BASE_DIR / "data/raw/finaldata.zip"
 
-OUTPUT = Path("data/philadelphia_yelp_enriched.csv")
+DATASET = BASE_DIR / "data/processed/philadelphia_reviews.csv"
+
+OUTPUT = BASE_DIR / "data/philadelphia_yelp_enriched.csv"
 
 KEYS = ["review_id", "business_id"]
 
@@ -117,7 +119,7 @@ def main():
 
     # 4. Validate before saving
     if missing:
-        missing_path = Path("data/missing_raw_reviews.csv")
+        missing_path = BASE_DIR / "data/missing_raw_reviews.csv"
 
         df.loc[
             df["raw_text"].isna(),

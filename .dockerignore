@@ -36,3 +36,6 @@ frontend
 
 *.log
 *.bak
+
+# Exclude nested local repository
+reviewradar/

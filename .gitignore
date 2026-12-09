@@ -17,7 +17,18 @@ htmlcov/
 # ==============================
 # Dataset and model cache
 # ==============================
-/data/
+# Dataset files are stored separately
+/data/*
+!/data/README.md
+!/data/raw/
+!/data/processed/
+
+/data/raw/*
+!/data/raw/README.md
+
+/data/processed/*
+!/data/processed/README.md
+
 /finaldata.zip
 .reviewradar-cache/
 
@@ -53,3 +64,6 @@ htmlcov/
 /frontend/dist/
 /frontend/dist-ssr/
 /.deploy.lock
+
+# Local nested repository
+/reviewradar/
