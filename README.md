@@ -1,6 +1,8 @@
 # ReviewRadar
 
-[Public project website](https://taloos113.github.io/reviewradar-showcase/) · [Public code and setup guide](https://github.com/taloos113/reviewradar-showcase)
+[Project website and interactive example](https://taloos113.github.io/reviewradar-showcase/) · [Source data](https://www.kaggle.com/datasets/reisdrj/finaldata)
+
+Ping Li, Zongyu Mu, and Yongli Bao · CS 547 / DS 547 Information Retrieval
 
 ReviewRadar searches Yelp reviews for Philadelphia restaurants. Adjust the Food, Service, and Atmosphere weights to rerank results, inspect supporting and contradicting review excerpts, and use Qwen to generate a comparison with review citations. The project builds the Philadelphia review subset from the source archive using a fixed random seed.
 
@@ -70,47 +72,6 @@ $env:NO_PROXY = '127.0.0.1,localhost'
 & $rrPython gradio_app.py --local-only
 ```
 
-### Other ways to run the search
+## 5. Check the ranking logic
 
-```powershell
-# Command-line search with custom weights
-& $rrPython reviewradar.py "quiet Italian restaurant with excellent food" --food 1 --service 0 --atmosphere 5 --local-only
-# Summary of the prepared subset
-& $rrPython reviewradar.py --audit
-# Lightweight HTML demo without Gradio (add --rag-model Qwen/Qwen2.5-0.5B-Instruct for explanations)
-& $rrPython app.py --local-only
-```
-
-## 5. Run the tests
-
-The tests use a small temporary CSV and a stand-in encoder, so they need neither the dataset nor the models.
-
-```powershell
-& $rrPython -m unittest test_evidence test_pipeline
-```
-
-## 6. Evaluation workflow
-
-Each command refuses to overwrite existing outputs so completed labels are never lost.
-
-```powershell
-# 1. Pool and blind the top five restaurants from both rankers for the test queries
-& $rrPython evaluate.py pool --local-only --output evaluation/run
-# 2. Fill in relevance (0, 1, 2) and insufficient_evidence (yes, no) in evaluation/run/judgments.csv, then:
-& $rrPython evaluate.py score evaluation/run
-& $rrPython evaluate.py diagnostics evaluation/run
-# 3. Agreement between two reviewers who labeled copies of the same judgments file
-& $rrPython annotation_agreement.py reviewer_a.csv reviewer_b.csv
-# 4. Evidence classifier: sample excerpts, label each as support, contradict or unknown, then score
-& $rrPython evaluate.py evidence-sample evaluation/run/judgments.csv evaluation/evidence.csv
-& $rrPython evaluate.py evidence-score evaluation/evidence.csv
-# 5. Qwen claims: collect, fill in claim_supported (yes, no), then score
-& $rrPython evaluate_explanations.py collect --local-only --output evaluation/claims.csv
-& $rrPython evaluate_explanations.py score evaluation/claims.csv
-```
-
-## 7. Project report
-
-See [the project report](ReviewRadar_Project_Report.md) for evaluation results by configuration. The repository includes the evaluation scripts. Reproducing the reported scores from the original judgment files requires the separate course submission package.
-
-[Project overview](project.html)
+Run `python -m unittest -v test_evidence` inside the activated environment. The tests exercise negation, ordering, and verbatim evidence citations with synthetic input. The [public website](https://taloos113.github.io/reviewradar-showcase/) includes an interactive example that runs entirely in a browser.

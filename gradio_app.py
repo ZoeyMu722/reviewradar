@@ -61,8 +61,7 @@ def build_demo(engine, generator):
             claims = generator.compare(top)
         except (ValueError, OSError) as error:
             return f'<p>{escape(str(error))}</p>'
-        return ''.join(f"<p><strong>{escape(row['restaurant'])}</strong>: {escape(row['claim'])}</p>"
-                       f"<blockquote>{escape(row['excerpt'])}"
+        return ''.join(f"<p>{escape(row['claim'])}</p><blockquote>{escape(row['excerpt'])}"
                        f"<br><small>Review ID {escape(row['review_id'])}</small></blockquote>" for row in claims)
 
     with gr.Blocks(title='ReviewRadar') as demo:

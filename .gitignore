@@ -1,24 +1,55 @@
+# ==============================
+# Python virtual environments
+# ==============================
 /.venv/
-/__pycache__/
-/.pytest_cache/
+/.venv-semantic/
+
+# ==============================
+# Python cache and testing
+# ==============================
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ==============================
+# Dataset and model cache
+# ==============================
 /data/
 /finaldata.zip
+.reviewradar-cache/
+
+# ==============================
+# Evaluation generated outputs
+# ==============================
 /evaluation/run/
 /evaluation/minilm_faiss/
 
-# Local environment
-.venv/
-__pycache__/
-*.pyc
+# ==============================
+# IDE and macOS
+# ==============================
+.idea/
+.DS_Store
 
-# Yelp data stays local (see the source terms of use)
-finaldata.zip
-data/raw/
-data/*.csv
-data/.reviewradar-cache/
+# ==============================
+# Temporary files
+# ==============================
+*.bak
+*.log
 
-# Evaluation outputs that contain review text or labels
-evaluation/run*/
-evaluation/*claims*.csv
-evaluation/*claims*.json
-evaluation/evidence*.csv
+# ==============================
+# Environment variables
+# ==============================
+.env
+.env.*
+!.env.example
+
+# ==============================
+# Frontend generated files
+# ==============================
+/frontend/node_modules/
+/frontend/dist/
+/frontend/dist-ssr/
+/.deploy.lock

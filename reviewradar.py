@@ -9,13 +9,20 @@ import tempfile
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
-
+import os
 import numpy as np
 
+from evidence_context import (
+    context_allowed,
+    special_polarity,
+    remove_external_noise_context,
+)
+
+from hybrid_retrieval import reciprocal_rank_fusion
 
 ASPECTS = ('food', 'service', 'atmosphere')
 MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
-DEFAULT_DATA = Path('data/philadelphia_yelp.csv')
+DEFAULT_DATA = Path('data/philadelphia_yelp_enriched.csv')
 CUISINES = ('Italian', 'Chinese', 'Japanese', 'Mexican', 'Indian', 'Thai', 'Korean',
             'Vietnamese', 'French', 'Greek', 'Mediterranean', 'American', 'Ethiopian',
             'Middle Eastern', 'Pizza', 'Seafood', 'Vegan', 'Vegetarian', 'Sushi Bars')
@@ -49,8 +56,8 @@ class Preference:
 
 # Limit negation to the phrase immediately before the matched property.
 NEGATION = re.compile(
-    r"\b(?:not|never|no|nothing|nor|avoid|without|cannot|hardly|barely|scarcely|[a-z]+n['’]t)\s+"
-    r"(?:(?:too|very|particularly|really|especially|overly|even|that|so|all|super|terribly|a|an)\s+)*$",
+    r"\b(?:not|never|no|avoid|without|cannot|[a-z]+n['’]t)\s+"
+    r"(?:(?:too|very|particularly|really|especially|overly|even|a|an)\s+)*$",
     re.I,
 )
 
@@ -80,20 +87,54 @@ def parse_query(query, cuisine=None):
                 preferences.append(Preference(aspect, name, direction))
     return cuisine, preferences
 
+def review_text(review):
+    """Prefer original review text when available."""
+    return review.get('raw_text') or review['clean_text']
 
 def statements(text):
     return [match.strip() for match in re.split(r'(?<=[.!?])\s+|\s*;\s*|\n+|\s+but\s+', text,
                                                 flags=re.I) if match.strip()]
 
 
+
 def judge(statement, preference):
-    positive, negative = PROPERTIES[preference.aspect][preference.property]
-    directions = set(mentions(statement, positive)) | {-sign for sign in mentions(statement, negative)}
+
+    # 1. Validate aspect context
+    if not context_allowed(statement, preference):
+        return 'unknown'
+
+    # 2. Remove unrelated external descriptions
+    statement = remove_external_noise_context(
+        statement,
+        preference
+    )
+
+    # 3. Handle special contextual expressions
+    polarity = special_polarity(statement, preference)
+
+    if polarity is not None:
+        if polarity == preference.direction:
+            return 'support'
+        return 'contradict'
+
+    # 4. Original keyword and negation logic
+    positive, negative = PROPERTIES[
+        preference.aspect
+    ][preference.property]
+
+    directions = (
+        set(mentions(statement, positive))
+        | {-sign for sign in mentions(statement, negative)}
+    )
+
     if directions == {preference.direction}:
         return 'support'
+
     if directions == {-preference.direction}:
         return 'contradict'
+
     return 'unknown'
+
 
 
 def load_reviews(path):
@@ -115,41 +156,126 @@ def load_reviews(path):
     return reviews
 
 
+
 class SearchEngine:
-    def __init__(self, path, model=MODEL, backend='faiss', local_only=False):
+    def __init__(
+        self,
+        path,
+        model=MODEL,
+        backend='faiss',
+        local_only=False,
+        retrieval='semantic'
+    ):
         path = Path(path)
+
         self.reviews = load_reviews(path)
         self.model_name = model
         self.backend = backend
         self.local_only = local_only
+        self.retrieval = retrieval
+
         self.model = None
-        # Precompute cuisine membership and the review-ID tie-break so each query avoids Python loops.
-        self.cuisine_masks = {label: np.array([self.matches_cuisine(row, label) for row in self.reviews])
-                              for label in CUISINES}
-        self.cuisines = sorted(label for label, mask in self.cuisine_masks.items() if mask.any())
-        review_ids = np.array([row['review_id'] for row in self.reviews])
-        self.id_rank = np.empty(len(review_ids), dtype=np.int64)
-        self.id_rank[np.argsort(review_ids, kind='stable')] = np.arange(len(review_ids))
-        digest = hashlib.sha256(model.encode())
-        with path.open('rb') as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b''):
-                digest.update(block)
-        cache = path.parent / '.reviewradar-cache'
-        cache.mkdir(exist_ok=True)
-        vectors = cache / f'{digest.hexdigest()}.npy'
-        self.vectors = np.load(vectors, allow_pickle=False) if vectors.exists() else None
-        if self.vectors is None or self.vectors.ndim != 2 or self.vectors.shape[0] != len(self.reviews):
-            # Missing or stale cache (for example, an interrupted run): encode again.
-            self.vectors = self.encode([row['clean_text'] for row in self.reviews])
-            with tempfile.NamedTemporaryFile(dir=cache, suffix='.npy', delete=False) as output:
-                temporary = Path(output.name)
-                np.save(output, self.vectors, allow_pickle=False)
-            temporary.replace(vectors)
         self.index = None
+        self.vectors = None
+        self.lexical = None
+
+        self.cuisines = sorted({
+            label
+            for row in self.reviews
+            for label in CUISINES
+            if self.matches_cuisine(row, label)
+        })
+
+        # Lexical retrieval
+        if retrieval in ('bm25', 'tfidf', 'hybrid'):
+
+            from lexical_retrieval import LexicalRetriever
+
+            documents = [
+                row['clean_text']
+                for row in self.reviews
+            ]
+
+            lexical_method = (
+                'bm25'
+                if retrieval == 'hybrid'
+                else retrieval
+            )
+
+            self.lexical = LexicalRetriever(
+                documents,
+                method=lexical_method
+            )
+
+            if retrieval != 'hybrid':
+                return
+
+        if retrieval not in ('semantic', 'hybrid'):
+            raise ValueError(
+                f'Unsupported retrieval: {retrieval}'
+            )
+
+        # Existing semantic retrieval
+
+        # Existing semantic retrieval
+        digest = hashlib.sha256(
+            f"{model}|raw-text-v1".encode()
+        )
+
+        with path.open('rb') as stream:
+            for block in iter(
+                lambda: stream.read(1024 * 1024),
+                b''
+            ):
+                digest.update(block)
+
+        cache = Path(
+            os.getenv(
+                "EMBEDDING_CACHE_DIR",
+                str(path.parent / ".reviewradar-cache")
+            )
+        )
+
+        cache.mkdir(parents=True, exist_ok=True)
+
+        vectors = cache / f'{digest.hexdigest()}.npy'
+
+        if vectors.exists():
+            self.vectors = np.load(
+                vectors,
+                allow_pickle=False
+            )
+
+        else:
+            self.vectors = self.encode([
+                review_text(row)
+                for row in self.reviews
+            ])
+
+            with tempfile.NamedTemporaryFile(
+                dir=cache,
+                suffix='.npy',
+                delete=False
+            ) as output:
+                temporary = Path(output.name)
+
+                np.save(
+                    output,
+                    self.vectors,
+                    allow_pickle=False
+                )
+
+            temporary.replace(vectors)
+
         if backend == 'faiss':
             import faiss
-            self.index = faiss.IndexFlatIP(self.vectors.shape[1])
+
+            self.index = faiss.IndexFlatIP(
+                self.vectors.shape[1]
+            )
+
             self.index.add(self.vectors)
+
 
     @staticmethod
     def matches_cuisine(row, cuisine):
@@ -179,35 +305,158 @@ class SearchEngine:
                 batches.append(torch.nn.functional.normalize(pooled, dim=1).cpu().numpy())
         return np.ascontiguousarray(np.vstack(batches), dtype=np.float32)
 
-    def retrieve(self, query, cuisine=None, reviews_per_business=8):
-        cuisine, preferences = parse_query(query, cuisine)
+
+
+    def semantic_scores(self, query):
+        """Return one semantic score per review."""
+
         vector = self.encode([query])
+
         if self.index is None:
-            scores = self.vectors @ vector[0]
+            return self.vectors @ vector[0]
+
+        distances, indices = self.index.search(
+            vector,
+            len(self.reviews)
+        )
+
+        scores = np.empty(
+            len(self.reviews),
+            dtype=np.float32
+        )
+
+        scores[indices[0]] = distances[0]
+
+        return scores
+
+    def ranked_indices(self, scores, indices):
+        """Sort review indices deterministically."""
+
+        return sorted(
+            indices,
+            key=lambda i: (
+                -scores[i],
+                self.reviews[i]['review_id']
+            )
+        )
+
+    def hybrid_scores(self, query, eligible_indices):
+        """Fuse BM25 and MiniLM review rankings."""
+
+        bm25_scores = self.lexical.score(query)
+        semantic_scores = self.semantic_scores(query)
+
+        bm25_ranking = self.ranked_indices(
+            bm25_scores,
+            eligible_indices
+        )
+
+        semantic_ranking = self.ranked_indices(
+            semantic_scores,
+            eligible_indices
+        )
+
+        fused = reciprocal_rank_fusion(
+            [
+                bm25_ranking,
+                semantic_ranking
+            ],
+            k=60,
+            weights=[0.5, 0.5]
+        )
+
+        scores = np.zeros(
+            len(self.reviews),
+            dtype=np.float64
+        )
+
+        for index, score in fused:
+            scores[index] = score
+
+        return scores
+
+
+    def retrieve(
+        self,
+        query,
+        cuisine=None,
+        reviews_per_business=8
+    ):
+        cuisine, preferences = parse_query(
+            query,
+            cuisine
+        )
+
+        # 1. Identify cuisine-eligible reviews
+        eligible_indices = [
+            i
+            for i, row in enumerate(self.reviews)
+            if not cuisine
+            or self.matches_cuisine(row, cuisine)
+        ]
+
+        if not eligible_indices:
+            return cuisine, preferences, {}
+
+        # 2. Calculate document relevance
+        if self.retrieval in ('bm25', 'tfidf'):
+
+            scores = self.lexical.score(query)
+
+        elif self.retrieval == 'semantic':
+
+            scores = self.semantic_scores(query)
+
+        elif self.retrieval == 'hybrid':
+
+            scores = self.hybrid_scores(
+                query,
+                eligible_indices
+            )
+
         else:
-            distances, indices = self.index.search(vector, len(self.reviews))
-            scores = np.empty(len(self.reviews), dtype=np.float32)
-            scores[indices[0]] = distances[0]
-        # Same order as sorting by (-similarity, review_id), computed in NumPy.
-        order = np.lexsort((self.id_rank, -scores))
-        if cuisine:
-            mask = self.cuisine_masks.get(cuisine)
-            if mask is None:
-                mask = np.array([self.matches_cuisine(row, cuisine) for row in self.reviews])
-            order = order[mask[order]]
+
+            raise ValueError(
+                f'Unsupported retrieval: {self.retrieval}'
+            )
+
+        # 3. Sort eligible reviews
+        ranked_indices = self.ranked_indices(
+            scores,
+            eligible_indices
+        )
+
+        # 4. Aggregate reviews by restaurant
         by_business = defaultdict(list)
-        for index in order:
+
+        for index in ranked_indices:
+
             row = self.reviews[index]
-            group = by_business[row['business_id']]
+
+            group = by_business[
+                row['business_id']
+            ]
+
             if len(group) < reviews_per_business:
-                group.append(dict(row, similarity=float(scores[index])))
+
+                group.append(
+                    dict(
+                        row,
+                        similarity=float(scores[index])
+                    )
+                )
+
         return cuisine, preferences, dict(by_business)
+
+
 
 
 def score_restaurant(reviews, preferences, weights, cap):
     properties = defaultdict(list)
-    review_statements = [(review['review_id'], statements(review['clean_text']))
-                         for review in reviews] if preferences else []
+    review_statements = [
+        (review['review_id'], statements(review_text(review)))
+        for review in reviews
+    ] if preferences else []
     for pref in preferences:
         evidence = {'support': [], 'contradict': []}
         counts = Counter()
@@ -262,10 +511,33 @@ def search(engine, query, cuisine=None, weights=None):
 
 
 def search_options(parser):
-    parser.add_argument('--data', type=Path, default=DEFAULT_DATA)
-    parser.add_argument('--model', default=MODEL)
-    parser.add_argument('--backend', choices=('faiss', 'numpy'), default='faiss')
-    parser.add_argument('--local-only', action='store_true')
+    parser.add_argument(
+        '--data',
+        type=Path,
+        default=DEFAULT_DATA
+    )
+
+    parser.add_argument(
+        '--model',
+        default=MODEL
+    )
+
+    parser.add_argument(
+        '--backend',
+        choices=('faiss', 'numpy'),
+        default='faiss'
+    )
+
+    parser.add_argument(
+        '--retrieval',
+        choices=('bm25', 'tfidf', 'semantic', 'hybrid'),
+        default='semantic'
+    )
+
+    parser.add_argument(
+        '--local-only',
+        action='store_true'
+    )
 
 
 if __name__ == '__main__':
@@ -285,6 +557,12 @@ if __name__ == '__main__':
     else:
         if not args.query:
             parser.error('supply a query or --audit')
-        engine = SearchEngine(args.data, args.model, args.backend, args.local_only)
+        engine = SearchEngine(
+            path=args.data,
+            model=args.model,
+            backend=args.backend,
+            local_only=args.local_only,
+            retrieval=args.retrieval
+        )
         weights = {aspect: getattr(args, aspect) for aspect in ASPECTS}
         print(json.dumps(search(engine, args.query, args.cuisine, weights), indent=2))

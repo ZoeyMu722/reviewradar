@@ -1,0 +1,54 @@
+
+services:
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      RAG_THREADS: "2"
+      RAG_DEBUG: "0"
+      RAG_MODEL: Qwen/Qwen2.5-0.5B-Instruct
+      HF_HOME: /app/.cache/huggingface
+      EMBEDDING_CACHE_DIR: /app/.reviewradar-cache
+
+    expose:
+      - "8000"
+
+    volumes:
+      - ./data:/app/data:ro
+      - huggingface-cache:/app/.cache/huggingface
+      - embedding-cache:/app/.reviewradar-cache
+
+    networks:
+      - reviewradar-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    ports:
+      - "8080:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    networks:
+      - reviewradar-network
+
+networks:
+  reviewradar-network:
+    driver: bridge
+
+volumes:
+  huggingface-cache:
+  embedding-cache:

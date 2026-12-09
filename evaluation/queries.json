@@ -1,0 +1,87 @@
+
+[
+  {
+    "query_id": "Q01",
+    "query": "quiet Italian restaurant with excellent food",
+    "weights": {"food": 5, "service": 0, "atmosphere": 3},
+    "type": "multi_aspect",
+    "split": "dev"
+  },
+  {
+    "query_id": "Q02",
+    "query": "quiet Italian restaurant with excellent food",
+    "weights": {"food": 1, "service": 0, "atmosphere": 5},
+    "type": "weight_sensitivity",
+    "split": "dev"
+  },
+  {
+    "query_id": "Q03",
+    "query": "Chinese restaurant with delicious food",
+    "weights": {"food": 5, "service": 0, "atmosphere": 0},
+    "type": "single_aspect",
+    "split": "dev"
+  },
+  {
+    "query_id": "Q04",
+    "query": "Mexican restaurant with friendly staff",
+    "weights": {"food": 0, "service": 5, "atmosphere": 0},
+    "type": "single_aspect",
+    "split": "dev"
+  },
+  {
+    "query_id": "Q05",
+    "query": "Japanese restaurant with fresh food and fast service",
+    "weights": {"food": 5, "service": 4, "atmosphere": 0},
+    "type": "multi_aspect",
+    "split": "dev"
+  },
+  {
+    "query_id": "Q06",
+    "query": "Italian restaurant that is not noisy",
+    "weights": {"food": 0, "service": 0, "atmosphere": 5},
+    "type": "negative_expression",
+    "split": "dev"
+  },
+  {
+    "query_id": "Q07",
+    "query": "Thai restaurant with delicious food and attentive service",
+    "weights": {"food": 5, "service": 3, "atmosphere": 0},
+    "type": "multi_aspect",
+    "split": "test"
+  },
+  {
+    "query_id": "Q08",
+    "query": "Indian restaurant with excellent food and a cozy atmosphere",
+    "weights": {"food": 4, "service": 0, "atmosphere": 5},
+    "type": "multi_aspect",
+    "split": "test"
+  },
+  {
+    "query_id": "Q09",
+    "query": "a restaurant with delicious food and friendly staff",
+    "weights": {"food": 5, "service": 5, "atmosphere": 0},
+    "type": "no_cuisine_constraint",
+    "split": "test"
+  },
+  {
+    "query_id": "Q10",
+    "query": "Greek restaurant with fresh food",
+    "weights": {"food": 5, "service": 0, "atmosphere": 0},
+    "type": "single_aspect",
+    "split": "test"
+  },
+  {
+    "query_id": "Q11",
+    "query": "a restaurant with fast service and a quiet atmosphere",
+    "weights": {"food": 0, "service": 4, "atmosphere": 5},
+    "type": "multi_aspect",
+    "split": "test"
+  },
+  {
+    "query_id": "Q12",
+    "query": "Pizza restaurant with great food and no long wait",
+    "weights": {"food": 5, "service": 4, "atmosphere": 0},
+    "type": "negative_expression",
+    "split": "test"
+  }
+]
