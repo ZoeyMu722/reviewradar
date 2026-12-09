@@ -56,8 +56,8 @@ class Preference:
 
 # Limit negation to the phrase immediately before the matched property.
 NEGATION = re.compile(
-    r"\b(?:not|never|no|avoid|without|cannot|[a-z]+n['’]t)\s+"
-    r"(?:(?:too|very|particularly|really|especially|overly|even|a|an)\s+)*$",
+    r"\b(?:not|never|no|nothing|nor|avoid|without|cannot|hardly|barely|scarcely|[a-z]+n['’]t)\s+"
+    r"(?:(?:too|very|particularly|really|especially|overly|even|that|so|all|super|terribly|a|an)\s+)*$",
     re.I,
 )
 
