@@ -1,8 +1,12 @@
+import { useState } from 'react'
 
 import { Link, Outlet } from 'react-router-dom'
-import { Radar, MapPin } from 'lucide-react'
+import { Radar, MapPin, Info, ChevronDown } from 'lucide-react'
+import ProjectInfo from '../components/ProjectInfo'
 
 export default function AppLayout() {
+  const [showProjectInfo, setShowProjectInfo] = useState(false)
+
   return (
     <div className="min-h-screen flex flex-col">
 
@@ -31,17 +35,39 @@ export default function AppLayout() {
             </div>
           </Link>
 
-          <div className="flex items-center gap-2
-            text-sm text-stone-500">
+          <div className="flex items-center gap-3">
+            <div className="hidden md:flex items-center
+              gap-2 text-sm text-stone-500">
+              <MapPin size={16} />
+              <span>Philadelphia, PA</span>
+            </div>
 
-            <MapPin size={16} />
-
-            <span>Philadelphia, PA</span>
+            <button
+              type="button"
+              aria-expanded={showProjectInfo}
+              aria-controls="project-info"
+              onClick={() => setShowProjectInfo(value => !value)}
+              className="inline-flex items-center gap-2
+                rounded-lg border border-stone-200
+                px-3 py-2 text-sm font-medium
+                text-[#204d43] hover:bg-[#edf2e9]
+                transition-colors whitespace-nowrap"
+            >
+              <Info size={16} />
+              About Project
+              <ChevronDown
+                size={14}
+                className={showProjectInfo ? 'rotate-180' : ''}
+              />
+            </button>
           </div>
         </div>
       </header>
 
       <main className="flex-1">
+        <div hidden={!showProjectInfo}>
+          <ProjectInfo />
+        </div>
         <Outlet />
       </main>
 
