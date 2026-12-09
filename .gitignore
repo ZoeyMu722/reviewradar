@@ -52,3 +52,4 @@ htmlcov/
 /frontend/node_modules/
 /frontend/dist/
 /frontend/dist-ssr/
+/.deploy.lock
