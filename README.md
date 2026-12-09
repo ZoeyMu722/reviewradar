@@ -1,5 +1,25 @@
 # ReviewRadar
 
+
+## Live Demo
+
+**[Launch ReviewRadar](http://54.226.96.67:8080/)**
+
+The interactive application is deployed on AWS EC2.
+No local installation is required.
+
+Users can:
+
+- Search restaurants using natural-language queries.
+- Select BM25, TF-IDF, Semantic, or Hybrid retrieval.
+- Customize food, service, and atmosphere preferences.
+- Inspect supporting and contradictory review evidence.
+- Generate evidence-grounded AI restaurant comparisons.
+
+The application uses historical Yelp reviews and is
+intended as an academic demonstration.
+
+
 **Evidence-grounded, preference-aware restaurant retrieval**
 
 Ping Li, Zongyu Mu, and Yongli Bao · WPI CS 547 / DS 547 Information Retrieval · Fall 2026
