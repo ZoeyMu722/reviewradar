@@ -95,6 +95,11 @@ jobs:
       id-token: write
 
     steps:
+      - name: Debug OIDC claims
+        uses: actions/github-script@v7
+        with:
+          script: |
+            # 上面完整的调试代码
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
